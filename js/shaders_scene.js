@@ -37,7 +37,7 @@ const VS_PROP = `layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layou
 const FS_PROP = GLSL_LIGHT + `in vec3 vP,vN,vC;out vec4 o;void main(){vec3 N=normalize(vN);float nl=max(dot(N,uSun),0.);o=vec4(aerial(vC*(uSunE*nl/3.14159+mix(uAmbLo,uAmb,N.y*.5+.5)),vP),1.);}`;
 
 const VS_SKIN = `layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec4 aB;layout(location=3)in vec4 aW;layout(location=6)in float aM;layout(location=7)in float aF;uniform mat4 uBones[24];uniform mat4 uVP;uniform float uShells;out vec3 vP,vN,vR,vRN;out float vM,vS;
-void main(){float s=uShells>0.?float(gl_InstanceID)/uShells:0.;vS=s;vR=aP;vM=aM;vRN=aN;vP=vN=vec3(0.);if(s>0.&&aM>.5&&aM<4.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+void main(){float s=uShells>0.&&gl_InstanceID>0?(uShells+1.-float(gl_InstanceID))/uShells:0.; /* body, then fur from the tips in */ vS=s;vR=aP;vM=aM;vRN=aN;vP=vN=vec3(0.);if(s>0.&&aM>.5&&aM<4.5){gl_Position=vec4(2.,2.,2.,1.);return;}
  mat4 m=uBones[int(aB.x)]*aW.x+uBones[int(aB.y)]*aW.y+uBones[int(aB.z)]*aW.z+uBones[int(aB.w)]*aW.w;
  float sd=sign(aP.x+1e-5);vec3 cb=aM>4.5?vec3(0.,0.,-1.):aM>.15?vec3(sd*.5,-.25,-1.):aP.y<.34?vec3(0.,-1.,-.15):vec3(0.,-.40,-1.);cb-=aN*dot(cb,aN);
  vec3 q=aP+(aN*(s-.12*s*s)+cb*.75*s*s)*aF;if(aF<.0005)q-=aN*.003*s;vec4 p=m*vec4(q,1.);vP=p.xyz;vN=mat3(m)*normalize(aN+cb*.35*s);gl_Position=uVP*p;}`;
@@ -46,6 +46,11 @@ const FS_SKIN = GLSL_LIGHT + `in vec3 vP,vN,vR,vRN;in float vM,vS;out vec4 o;uni
 float box(float x,float a,float b,float s){return smoothstep(a-s,a+s,x)*(1.-smoothstep(b-s,b+s,x));}
 vec3 hs(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 void main(){vec3 N=normalize(vN),V=normalize(uCam-vP);if(dot(N,V)<0.)N=-N;vec3 p=vR;vec3 alb;float gl=.35,sss=0.,fur=0.,glow=0.;float ax=abs(p.x);
+ // gaps between the hairs: known first, so nothing is worked out for a hair that is not there
+ float cov=1.,px=0.;vec3 h=vec3(0.);bool hair=vM<.5||vM>4.5;if(!hair&&vS>0.)discard;
+ if(hair){px=distance(vP,uCam)*.0011;float far=smoothstep(.45,1.5,px*265.),na=0.;
+  if(far<1.){vec3 mt=texture(uN3,vR*6.5+.2).rga-.5;vec3 c=(vR+mt*.085*vS*vS)*250.;h=hs(floor(c)+vec3(61.,17.,133.));if(vS>0.){float ds=length(fract(c)-.5-(h-.5)*.35);float tl=(.40+.60*h.z)*(.42+1.10*smoothstep(.36,.60,texture(uN3,vR*8.5+.6).a));float w=.66*(1.-vS/tl);na=smoothstep(w+.10,w-.10,ds);}} // one by one hairs only show up close
+  if(vS>0.){float fa=0.;if(far>0.){float cl=texture(uN3,vR*2.6).g;fa=clamp((1.-vS)*1.5-.25-(1.-cl)*.5*vS,0.,1.);}cov=mix(na,fa,far);if(cov<.06)discard;}}
  if(vM<.5){
   // orange tabby: warm base, darker bands, cream front, socks and muzzle
   fur=1.;gl=.12;vec4 nz=texture(uN3,p*1.7);float wn=(nz.a-.5),fi=texture(uN3,p*vec3(9.,3.,9.)).a;vec3 org=mix(vec3(.50,.205,.055),vec3(.66,.33,.115),fi),dk=vec3(.225,.070,.016),cr=vec3(.80,.69,.55);bool head=vM>.15;vec3 b0=p;if(head){p=vec3(b0.x,b0.y-.745,b0.z-.53)/.86+vec3(0.,1.712,0.);ax=abs(p.x);}float band,cm;
@@ -62,7 +67,7 @@ void main(){vec3 N=normalize(vN),V=normalize(uCam-vP);if(dot(N,V)<0.)N=-N;vec3 p
   if(head&&p.z>.04){float sx=p.x+.057-(p.y-1.722)*.35;float sc=(1.-smoothstep(.0022,.0055,abs(sx)))*(box(p.y,1.750,1.792,.004)+box(p.y,1.672,1.693,.004));alb=mix(alb,vec3(.55,.25,.21),sc*.9);if(sc>.6)fur=0.;}
  }else if(vM<4.5){alb=vec3(.85,.82,.76);gl=.3;}
  else{float u=-p.z-.085;fur=1.;gl=.12;float wn=texture(uN3,p*1.7).a-.5,fi=texture(uN3,p*vec3(9.,9.,3.)).a;alb=mix(mix(vec3(.50,.205,.055),vec3(.66,.33,.115),fi),vec3(.225,.070,.016),smoothstep(.0,.5,sin(u*62.+wn*6.))*.85);alb=mix(alb,vec3(.20,.062,.015),smoothstep(.66,.70,u));alb=mix(alb,vec3(.085,.062,.042),.25+.45*smoothstep(.45,.6,texture(uN3,p*3.1+.37).a));}
- float cov=1.;if(fur>.5){float px=distance(vP,uCam)*.0011;vec3 mt=texture(uN3,vR*6.5+.2).rga-.5;vec3 c=(vR+mt*.085*vS*vS)*250.;vec3 h=hs(floor(c)+vec3(61.,17.,133.));float ds=length(fract(c)-.5-(h-.5)*.35);float tl=(.40+.60*h.z)*(.42+1.10*smoothstep(.36,.60,texture(uN3,vR*8.5+.6).a));float w=.66*(1.-vS/tl);float na=smoothstep(w+.10,w-.10,ds);float cl=texture(uN3,vR*2.6).g;float fa=clamp((1.-vS)*1.5-.25-(1.-cl)*.5*vS,0.,1.);cov=vS>0.?mix(na,fa,smoothstep(.45,1.5,px*265.)):1.;if(cov<.06)discard;alb*=mix(.42,1.18,sqrt(vS))*(.82+.36*h.x*(1.-smoothstep(.45,1.5,px*265.))+.18*smoothstep(.45,1.5,px*265.));sss=.7;}
+ if(fur>.5){alb*=mix(.42,1.18,sqrt(vS))*(.82+.36*h.x*(1.-smoothstep(.45,1.5,px*265.))+.18*smoothstep(.45,1.5,px*265.));sss=.7;}
  else if(vS>0.)discard;
  float sh=mix(1.,surferShadow(vP+N*.02),.92)*(1.-uTube*.72);float nl=dot(N,uSun);float d=max(nl,0.);if(vM>3.5&&vM<4.5)d=.6;vec3 dif=uSunE*mix(vec3(d),vec3(max((nl+.35)/1.35,0.),max((nl+.15)/1.15,0.),d),sss*.6)/3.14159*sh;
  vec3 amb=mix(uAmbLo*1.1+vec3(.0,.02,.022)*uSunE*.12,uAmb,N.y*.5+.5)*(1.-uTube*.35);

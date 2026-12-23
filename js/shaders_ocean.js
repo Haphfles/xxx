@@ -91,9 +91,10 @@ void main(){ivec2 ij=ivec2(gl_FragCoord.xy);float x=texelFetch(uCols,ivec2(ij.x,
  P.y+=ss(-70.,2.,d)*(.10*sin(uTime*.55+x*.017)+.06*sin(uTime*.83+x*.041+2.)+.05);
  if(d>-30.)P.y=max(P.y,-.35);
  o0=vec4(P,trail);o1=vec4(ww,th,ao,sh);o2=vec4(face,a,hh,min(1.,max(0.,.5-D0.w)*k0+max(0.,.45-D1.w)*k1));}`;
-const VS_WATER = GLSL_COAST + `uniform sampler2D uG0,uG1,uG2,uRows,uCols;uniform mat4 uVP;uniform int uNC,uNR,uI0,uJ0;
+const VS_WATER = GLSL_COAST + `layout(location=0)in vec2 aO;uniform sampler2D uG0,uG1,uG2,uRows,uCols;uniform mat4 uVP;uniform int uNC,uNR;
 out vec3 vP,vN,vTx,vTz;out vec2 vU;out vec4 vA,vB;out float vTr;
-void main(){int i=uI0+(gl_VertexID>>1),j=uJ0+gl_InstanceID+(gl_VertexID&1);ivec2 c=ivec2(i,j),m=ivec2(uNC-1,uNR-1);
+// the sea is drawn in tiles of 16 x 16 cells, so neighbouring triangles share their corners
+void main(){ivec2 m=ivec2(uNC-1,uNR-1),c=min(ivec2(aO)+ivec2(gl_VertexID%17,gl_VertexID/17),m);int i=c.x,j=c.y;
  vec4 g=texelFetch(uG0,c,0);vP=g.xyz;vTr=g.w;vA=texelFetch(uG1,c,0);vB=texelFetch(uG2,c,0);
  vec3 x1=texelFetch(uG0,min(c+ivec2(1,0),m),0).xyz,x0=texelFetch(uG0,max(c-ivec2(1,0),ivec2(0)),0).xyz,z1=texelFetch(uG0,min(c+ivec2(0,1),m),0).xyz,z0=texelFetch(uG0,max(c-ivec2(0,1),ivec2(0)),0).xyz;
  vec3 a=normalize(x1-x0),b=normalize(z1-z0+vec3(0,0,1e-5));vN=normalize(cross(b,a));vTx=a;vTz=b;
@@ -202,16 +203,15 @@ void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 p=texelFetch(uPos,c,0),v=texelFe
  }
  o0=p;o1=v;}`;
 const VS_PART = GLSL_HASH + `uniform sampler2D uPos,uVel;uniform mat4 uVP;uniform vec3 uCamR,uCamU,uCam;out vec2 vQ;out vec4 vC;out float vD;out vec3 vPw;flat out float vS;
-void main(){ivec2 c=ivec2(gl_InstanceID%256,gl_InstanceID/256);vec4 p=texelFetch(uPos,c,0),v=texelFetch(uVel,c,0);vec3 id=h33(ivec3(c,7));
- vec2 q=vec2((gl_VertexID==1||gl_VertexID==2||gl_VertexID==4)?1.:-1.,(gl_VertexID==2||gl_VertexID==4||gl_VertexID==5)?1.:-1.);vQ=q;vS=id.z;
- if(p.w>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
+void main(){ivec2 c=ivec2(gl_InstanceID%256,gl_InstanceID/256);vec4 p=texelFetch(uPos,c,0);if(p.w>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}vec4 v=texelFetch(uVel,c,0);vec3 id=h33(ivec3(c,7));
+ vec2 q=vec2(gl_VertexID<2?1.:-1.,(gl_VertexID&1)==1?1.:-1.);vQ=q;vS=id.z;
  float mist=step(.8,id.x),clump=step(.55,id.x)*(1.-mist);bool brd=float(c.y)/160.>.74;float sz=mix(mix(.005+.009*id.y*id.y,.010+.020*id.y*id.y,clump),(.28+.75*id.y)*(.45+1.5*p.w),mist)*(brd?mix(.8,.55,mist):1.);
  float d=distance(uCam,p.xyz);if(mist<.5)sz=min(sz,d*.0019);sz=max(sz,d*.0007);float al=mix(mix(.9,.6,clump),brd?.07:.095,mist)*(1.-p.w)*smoothstep(0.,.06,p.w+.02)*min(1.,(mist>.5?1.:(.012+.02*id.y)/max(d*.0007,.001)));al*=smoothstep(.8,mix(4.5,6.,clump+mist),d)*mix(.72,1.,mist);
  vec3 R=uCamR,U=uCamU;if(mist<.5){vec3 w=v.xyz*.018*(1.-clump*.5);vec2 s=vec2(dot(w,uCamR),dot(w,uCamU));float l=length(s);if(l>1e-4){vec2 e=s/l;R=uCamR*e.y-uCamU*e.x;U=(uCamR*e.x+uCamU*e.y)*(1.+min(l/sz*.7,mix(2.2,.45,clump)));}}
  vPw=p.xyz+(R*q.x+U*q.y)*sz;vC=vec4(mist,clump,p.w,al);gl_Position=uVP*vec4(vPw,1.);vD=gl_Position.w;}`;
 const FS_PART = GLSL_LIGHT + `in vec2 vQ;in vec4 vC;in float vD;in vec3 vPw;flat in float vS;out vec4 o;uniform sampler2D uDepth;uniform sampler3D uN3;uniform vec2 uNF;
 void main(){float r=dot(vQ,vQ);if(r>1.)discard;float a=vC.w*(vC.x>.5?pow(1.-r,1.4):vC.y>.5?(1.-r):1.-r*r);
- if(vC.x+vC.y>.5){float n=texture(uN3,vec3(vQ*.13+vS*7.,vS+vC.z*.12)).r;float m=texture(uN3,vec3(vQ*(vC.y>.5?.24:.33)+vS*3.,vS*.7)).g;a*=smoothstep(.34,.85,n*.6+m*.62-r*.30);}
  float z=texelFetch(uDepth,ivec2(gl_FragCoord.xy),0).r*2.-1.;float ld=2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x));float df=ld-vD;if(df<0.)discard;a*=clamp(df/(vC.x>.5?.5:.06),0.,1.);
+ if(vC.x+vC.y>.5){float n=texture(uN3,vec3(vQ*.13+vS*7.,vS+vC.z*.12)).r;float m=texture(uN3,vec3(vQ*(vC.y>.5?.24:.33)+vS*3.,vS*.7)).g;a*=smoothstep(.34,.85,n*.6+m*.62-r*.30);}
  vec3 v=normalize(vPw-uCam);float c=dot(v,uSun);float g=.6;float k=1.+g*g-2.*g*c;float ph=(1.-g*g)/(k*sqrt(k))*.0796;
  vec3 col=uSunE*(ph*.85+.10)+uAmb*.80;col=aerial(col,vPw);o=vec4(col*a,a);}`;

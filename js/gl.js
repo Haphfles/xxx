@@ -69,11 +69,13 @@ const GLX = {
   full() { gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); },
   mesh(attrs, index, inst) { // attrs: {loc:[array,size]}
     const v = gl.createVertexArray(); gl.bindVertexArray(v);
-    const put = (o, div) => { for (const l in o) { const [a, n] = o[l], b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, div); } };
+    const pi = []; const put = (o, div) => { for (const l in o) { const [a, n] = o[l], b = gl.createBuffer(); if (div) pi.push([l, n, b]); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, div); } };
     put(attrs, 0); let count = Object.values(attrs)[0][0].length / Object.values(attrs)[0][1], ni = 0; if (inst) { put(inst.attrs, 1); ni = inst.count; }
     if (index) { const b = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); count = index.length; }
     gl.bindVertexArray(null);
-    return { draw(many) { gl.bindVertexArray(v); if (many) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, many); else if (index) ni ? gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, ni) : gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0); else ni ? gl.drawArraysInstanced(gl.TRIANGLES, 0, count, ni) : gl.drawArrays(gl.TRIANGLES, 0, count); } };
+    // with plots, vp is given and only runs of plots inside the view are drawn
+    const plots = inst && inst.plots, seen = (p, vp) => { for (const [r, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]]) { let d = vp[15] + s * vp[12 + r]; for (let c = 0; c < 3; c++) { const k = vp[c * 4 + 3] + s * vp[c * 4 + r]; d += k * (k > 0 ? p.hi[c] : p.lo[c]); } if (d < 0) return false; } return true; };
+    return { plots, draw(many, vp) { gl.bindVertexArray(v); if (plots && vp) { const run = (at, n) => { for (const [l, w, b] of pi) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(l, w, gl.FLOAT, false, 0, at * w * 4); } gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, n); }; let at = 0, n = 0; for (const p of plots) if (seen(p, vp)) { if (n && at + n === p.at) n += p.n; else { if (n) run(at, n); at = p.at; n = p.n; } } if (n) run(at, n); return; } if (many) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, many); else if (index) ni ? gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, ni) : gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0); else ni ? gl.drawArraysInstanced(gl.TRIANGLES, 0, count, ni) : gl.drawArrays(gl.TRIANGLES, 0, count); } };
   }
 };
 const M4 = {

@@ -37,13 +37,19 @@ const Coast = (() => {
         x += Math.cos(an) * L / 8; y += Math.sin(an) * L / 8; an -= .26 + .09 * v; if (j < 8) for (const o of [0, 1]) { const k = base + j * 3 + o; I.push(k, k + 3, k + 1, k + 1, k + 3, k + 4); } }
     }
     const A = [], B = []; let n = 0; for (let t = 0; t < 4000 && n < 420; t++) { const x = (rnd() - .5) * 900 - 60, d = 50 + rnd() ** 1.7 * 95; if (vn(x * .018, d * .03) < .42) continue; if (Math.abs(x + 60) > 400) continue; const s = .65 + rnd() * .75; A.push(x, height(x, d) - .15, d + Wave.shore0(x), s); B.push(rnd() * 6.28, rnd() * 1.3, 0, 0); n++; }
-    return GLX.mesh({ 0: [new Float32Array(P), 3], 1: [new Float32Array(N), 3], 2: [new Float32Array(T), 3] }, new Uint32Array(I), { count: n, attrs: { 4: [new Float32Array(A), 4], 5: [new Float32Array(B), 4] } });
+    return grove(P, N, T, I, A, B, n, 16);
+  }
+  // plants sorted into plots of land, so that only the plots in view are drawn. reach: how far a plant of size 1 extends
+  function grove(P, N, T, I, A, B, n, reach) {
+    const by = new Map(); for (let i = 0; i < n; i++) { const k = Math.floor(A[i * 4] / 110) * 1000 + Math.floor(A[i * 4 + 2] / 110); by.has(k) ? by.get(k).push(i) : by.set(k, [i]); }
+    const A2 = [], B2 = [], plots = []; for (const l of by.values()) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], at = A2.length / 4; for (const i of l) { const s = A[i * 4 + 3] * reach; for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], A[i * 4 + c] - s); hi[c] = Math.max(hi[c], A[i * 4 + c] + s); } A2.push(...A.slice(i * 4, i * 4 + 4)); B2.push(...B.slice(i * 4, i * 4 + 4)); } plots.push({ at, n: l.length, lo, hi }); }
+    return GLX.mesh({ 0: [new Float32Array(P), 3], 1: [new Float32Array(N), 3], 2: [new Float32Array(T), 3] }, new Uint32Array(I), { count: n, plots, attrs: { 4: [new Float32Array(A2), 4], 5: [new Float32Array(B2), 4] } });
   }
   function trees(rnd, list) {
     const P = [], N = [], T = [], I = [], nu = 9, nv = 6; let base = 0;
     for (const [ox, oy, oz, os] of [[0, .25, 0, .78], [.62, -.12, .25, .56], [-.48, -.08, .46, .60], [-.12, -.2, -.62, .55]]) { base = P.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const a = i / nu * 6.2832, b = j / nv * Math.PI, d = [Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a)], wi = i % nu, r = .74 + .52 * fbm(ox * 9 + Math.cos(wi / nu * 6.28) * 2 + 5, Math.sin(wi / nu * 6.28) * 2 + b * 1.7, 3); P.push(ox + d[0] * r * os, oy + d[1] * r * .9 * os, oz + d[2] * r * os); N.push(...d); T.push(0, 0, 0); if (j < nv && i < nu) { const k = base + j * (nu + 1) + i; I.push(k, k + 1, k + nu + 1, k + 1, k + nu + 2, k + nu + 1); } } }
     const A = [], B = []; let n = 0; if (list) for (const c of list) { A.push(...c); B.push(rnd() * 6.28, 0, 0, 0); n++; } else for (let t = 0; t < 30000 && n < 9000; t++) { const x = (rnd() - .5) * 2200 - 60, hl = Math.abs(x + 60) > 420, d = (hl ? 20 : 66) + rnd() ** 1.6 * 420; if (vn(x * .02 + 9, d * .02) < .34 && d < 160) continue; const y = height(x, d), sl = Math.abs(height(x + 4, d) - y) + Math.abs(height(x, d + 4) - y); if (sl > 5.2) continue; const s = d < 95 ? .7 + rnd() * 1.4 : 2.0 + rnd() * rnd() * 5; A.push(x, y + s * .35, d + Wave.shore0(x), s); B.push(rnd() * 6.28, 0, 0, 0); n++; }
-    return GLX.mesh({ 0: [new Float32Array(P), 3], 1: [new Float32Array(N), 3], 2: [new Float32Array(T), 3] }, new Uint32Array(I), { count: n, attrs: { 4: [new Float32Array(A), 4], 5: [new Float32Array(B), 4] } });
+    return grove(P, N, T, I, A, B, n, 2.6);
   }
   function props(rnd) {
     const P = [], N = [], C = []; const tri = (a, b, c, col) => { let n = V.norm(V.cross(V.sub(b, a), V.sub(c, a))); P.push(...a, ...b, ...c); N.push(...n, ...n, ...n); C.push(...col, ...col, ...col); };
