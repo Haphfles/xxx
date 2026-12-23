@@ -1,5 +1,5 @@
 /* The island at war: burning hills, black smoke, bombers, falling bombs, flak. Everything lives in the land's own frame */
-const GLSL_BURN = `uniform vec4 uFire[16];uniform vec4 uBoom;
+const GLSL_BURN = `uniform vec4 uFire[16];uniform vec4 uBoom;uniform float uEden;
 vec4 burning(vec3 p,sampler3D n3){float n=texture(n3,vec3(p.xz*.0053,.37)).a*.6+texture(n3,vec3(p.xz*.021,.71)).a*.4;float m=-1.;for(int i=0;i<16;i++)m=max(m,1.-distance(p.xz,uFire[i].xy)/uFire[i].z);m+=(n-.5)*1.5;
  float ch=smoothstep(.02,.22,m);float fl=texture(n3,vec3(p.xz*.045,uTime*.09)).g*.6+texture(n3,vec3(p.xz*.13,uTime*.21)).g*.4;float ln=smoothstep(-.03,.06,m)*smoothstep(.34,.10,m);float em=ln*smoothstep(.40,.72,fl)+.35*ch*smoothstep(.62,.80,fl);return vec4(vec3(1.,.30,.055)*em*22.,ch);}
 vec3 boom(vec3 p,vec3 N){vec3 d=uBoom.xyz-p;float r2=dot(d,d);return vec3(1.,.46,.15)*uBoom.w*max(.25+dot(N,d)/sqrt(r2+1.),0.)/(1.+r2/1600.);}
@@ -42,16 +42,17 @@ const War = {
     const [A, U, W] = ax === 'z' ? [[0, 0, 1], [1, 0, 0], [0, 1, 0]] : ax === 'x' ? [[1, 0, 0], [0, 0, 1], [0, 1, 0]] : [[0, 1, 0], [0, 0, 1], [1, 0, 0]], n = 14, b = o.P.length / 3;
     rings.forEach((r, j) => { for (let i = 0; i <= n; i++) { const a = i / n * 6.28318, c = Math.cos(a), s = Math.sin(a); o.P.push(...V.add(V.add(V.mul(A, r[0]), U, r[1] + c * r[3]), W, r[2] + s * r[4])); o.N.push(...V.norm(V.add(V.mul(U, c / Math.max(.01, r[3])), W, s / Math.max(.01, r[4])))); o.C.push(...col); if (j && i < n) { const k = b + (j - 1) * (n + 1) + i; o.I.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } });
   },
+  // angular, tailless and grey: aircraft of 2030
+  facet(o, pts, ridge, col) { // half outline [x, z] from nose to tail, mirrored; ridge: [z, top, bottom] along the centre
+    const T = (a, b, c) => { const n = V.norm(V.cross(V.sub(b, a), V.sub(c, a))), i = o.P.length / 3; o.P.push(...a, ...b, ...c); for (let q = 0; q < 3; q++) { o.N.push(...n); o.C.push(...col); } o.I.push(i, i + 1, i + 2); }, at = (z, k) => { let a = ridge[0], b = a; for (const r of ridge) { if (r[0] >= z) a = r; if (r[0] <= z) { b = r; break; } } const t = a[0] === b[0] ? 0 : (a[0] - z) / (a[0] - b[0]); return [0, a[k] + (b[k] - a[k]) * t, z]; };
+    for (const s of [1, -1]) for (let i = 0; i < pts.length - 1; i++) { const a = [pts[i][0] * s, pts[i][2] || 0, pts[i][1]], b = [pts[i + 1][0] * s, pts[i + 1][2] || 0, pts[i + 1][1]], zl = ridge[ridge.length - 1][0], cl = z => clamp(z, zl, ridge[0][0]); for (const k of [1, 2]) { const p = at(cl(a[2]), k), q = at(cl(b[2]), k); if ((s > 0) === (k === 1)) { T(a, p, b); T(b, p, q); } else { T(a, b, p); T(b, q, p); } } }
+  },
   bomber() {
-    const o = { P: [], N: [], C: [], I: [] }, g = [.085, .095, .075], d = [.035, .037, .035], L = this.loft.bind(this, o);
-    L([[-11.5, 0, .9, .1, .1], [-10.5, 0, .8, .5, .6], [-6, 0, .3, .95, 1.1], [0, 0, 0, 1.25, 1.45], [6, 0, 0, 1.25, 1.4], [8.6, 0, -.1, 1.05, 1.1], [10, 0, -.2, .6, .6], [10.5, 0, -.25, .05, .05]], 'z', g); L([[2.4, 0, 1.1, .1, .1], [3.4, 0, 1.35, .7, .8], [5.6, 0, 1.25, .75, .8], [6.8, 0, .8, .1, .1]], 'z', d);
-    for (const s of [1, -1]) { L([[0, 1.6, -.3, 2.8, .42], [s * 7, 1.3, .15, 2.1, .30], [s * 14.5, .9, .75, 1.15, .14], [s * 15.8, .8, .85, .1, .03]], 'x', g); L([[0, -9.6, .9, 1.5, .16], [s * 5, -9.8, .9, .9, .09], [s * 6.3, -9.9, .9, .1, .03]], 'x', g); for (const x of [4.2, 8.6]) L([[-.6, s * x, .1 + x * .03, .3, .3], [1.6, s * x, .05 + x * .03, .72, .72], [4.6, s * x, .05 + x * .03, .74, .74], [5.0, s * x, .05 + x * .03, .3, .3]], 'z', d); }
-    L([[.6, -8.6, 0, 2.6, .18], [2.6, -9.4, 0, 1.6, .14], [4.6, -10, 0, .9, .09], [5.1, -10.1, 0, .1, .02]], 'y', g); return this.mk(o);
+    const o = { P: [], N: [], C: [], I: [] }, g = [.075, .08, .09], d = [.03, .032, .036]; this.facet(o, [[0, 10], [2.2, 7.4], [7, 2.5], [20, -7.6, .3], [19.2, -9.6, .3], [11, -5.4], [7.4, -9.4], [3.6, -6.4], [0, -9.6]], [[10, 0, 0], [6, 1.25, -.7], [0, 2.0, -1.1], [-6, 1.0, -.7], [-9.6, .05, -.05]], g); for (const s of [1, -1]) this.loft(o, [[3.6, s * 3.6, .75, .3, .1], [2.2, s * 3.6, .95, 1.0, .45], [-3.6, s * 3.6, .7, 1.0, .45], [-5.4, s * 3.6, .35, .7, .1]], 'z', d); return this.mk(o);
   },
   fighter() {
-    const o = { P: [], N: [], C: [], I: [] }, g = [.10, .105, .10], d = [.03, .03, .032], L = this.loft.bind(this, o);
-    L([[-5, 0, .3, .08, .1], [-3, 0, .2, .35, .45], [0, 0, .05, .55, .75], [3, 0, 0, .52, .62], [4.4, 0, 0, .38, .4], [5.1, 0, 0, .03, .03]], 'z', g); L([[-1.6, 0, .6, .1, .1], [-.4, 0, .85, .36, .42], [1, 0, .7, .1, .1]], 'z', d);
-    for (const s of [1, -1]) { L([[0, .5, -.3, 1.35, .2], [s * 3.6, .4, -.05, 1.05, .13], [s * 5.7, .2, .12, .35, .04]], 'x', g); L([[0, -4.2, .35, .7, .07], [s * 2, -4.3, .35, .35, .04]], 'x', g); } L([[.3, -4, 0, .95, .08], [1.8, -4.6, 0, .45, .04]], 'y', g); return this.mk(o);
+    const o = { P: [], N: [], C: [], I: [] }, g = [.085, .09, .10], d = [.02, .022, .026]; this.facet(o, [[0, 7.2], [.9, 3.6], [1.7, 1.6], [5.2, -2.6], [5.0, -3.9], [2.2, -3.5], [2.4, -5.0], [.8, -4.6], [0, -5.0]], [[7.2, 0, 0], [3.5, .75, -.45], [0, .85, -.6], [-3.5, .55, -.4], [-5, .15, -.1]], g); this.loft(o, [[4.4, 0, .5, .05, .05], [3.0, 0, .75, .38, .36], [1.0, 0, .8, .35, .25], [.2, 0, .8, .05, .05]], 'z', d);
+    for (const s of [1, -1]) { const a = [s * 1.1, .4, -2.0], b = [s * 1.1, .4, -4.4], c = [s * 2.3, 2.3, -5.0], e = [s * 2.2, 2.2, -3.9]; for (const [p, q, r] of [[a, b, c], [a, c, e], [a, c, b], [a, e, c]]) { const n = V.norm(V.cross(V.sub(q, p), V.sub(r, p))), i = o.P.length / 3; o.P.push(...p, ...q, ...r); for (let k = 0; k < 3; k++) { o.N.push(...n); o.C.push(...g); } o.I.push(i, i + 1, i + 2); } } return this.mk(o);
   },
   bombMesh() { const o = { P: [], N: [], C: [], I: [] }; this.loft(o, [[-1.6, 0, 0, .5, .06], [-1.2, 0, 0, .15, .15], [0, 0, 0, .42, .42], [1, 0, 0, .38, .38], [1.5, 0, 0, .04, .04]], 'z', [.03, .03, .03]); return this.mk(o); },
   mk(o) { return GLX.mesh({ 0: [new Float32Array(o.P), 3], 1: [new Float32Array(o.N), 3], 2: [new Float32Array(o.C), 3] }, new Uint32Array(o.I)); },
@@ -59,6 +60,7 @@ const War = {
     let sd = 77; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
     this.mB = this.bomber(); this.mF = this.fighter(); this.mX = this.bombMesh(); const N = 16; this.fires = new Float32Array(N * 4);
     for (let i = 0; i < N; i++) { const x = -1500 + 2900 * (i + .2 + .6 * r()) / N, far = i % 3 === 0, d = far ? 520 + r() * 420 : 130 + r() * 260, y = Coast.height(x, d), z = d + Wave.shore0(x), rad = 38 + r() * 50 + (far ? 30 : 0); this.sites.push({ p: [x, y, z], r: rad, s: r(), w: 34 + r() * 34 + (far ? 24 : 0), h: 7.5 + r() * 5, fl: Array.from({ length: 7 }, () => { const a = r() * 6.28, q = rad * Math.sqrt(r()) * .75, fx = x + Math.cos(a) * q, fz = z + Math.sin(a) * q; return [fx, Coast.height(fx, fz - Wave.shore0(fx)) - 1, fz, 11 + r() * 20, r(), .9 + r() * .9]; }) }); this.fires.set([x, z, rad, r()], i * 4); }
+    this.crash = Drift.fires(); { const c = this.crash.col, i = 7, x = c[0], z = c[2]; this.fires.set([x, z, 30, .4], i * 4); this.sites[i].gone = 1; }
     this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferData(gl.ARRAY_BUFFER, this.MAX * 32, gl.DYNAMIC_DRAW); for (const l of [0, 1]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, l * 16); gl.vertexAttribDivisor(l, 1); } gl.bindVertexArray(null); this.buf = new Float32Array(this.MAX * 8);
     for (let i = 0; i < 3; i++) this.wave(-900 + i * 1100); this.fly();
   },
@@ -84,14 +86,15 @@ const War = {
     this.light = [0, -500, 0, 0]; for (const b of this.booms) if (b.k === 2) { const w = 95 * Math.exp(-b.t * 2.6) * b.s / 50; if (w > this.light[3]) this.light = [...b.p, w]; }
     for (const h of this.heard) if ((h.t -= dt) < 0 && !h.d) { h.d = 1; if (!quiet) Sound.boom(h.k, h.pan); } this.heard = this.heard.filter(h => !h.d); Sound.drone(quiet ? 0 : clamp(1 - near / 1100, 0, 1));
   },
-  uniforms() { return { uFire: this.fires, uBoom: this.light }; },
+  uniforms() { if (Drift.eden) return { uFire: this.calm = this.calm || new Float32Array(64).map((_, i) => i % 4 < 2 ? 1e6 : 1), uBoom: [0, -500, 0, 0], uEden: 1 }; return { uEden: 0, uFire: this.fires, uBoom: this.light }; },
   solid(P, cv, cc) { // aircraft and bombs, drawn with the land
     const D = (mesh, p, f, bank, sc) => { const z = V.norm(f), x0 = V.norm(V.cross([0, 1, 0], z)), x = V.rot(x0, z, bank), y = V.cross(z, x); GLX.set({ uM: M4.basis(V.mul(x, sc), V.mul(y, sc), V.mul(z, sc), p) }); mesh.draw(); };
     GLX.use(P.plane, { uVP: cv, uCam: cc }); for (const q of this.planes) D(q.m ? this.mF : this.mB, q.p, q.v, -q.bank * Math.sign(q.v[0]), q.sc); for (const b of this.bombs) D(this.mX, b.p, b.v, 0, 2.2);
   },
   smoke(P, cv, cc, dep, nf, lite) {
     const A = []; A.push([[0, 520, 1250], 2600, 6, .31, 0, .20, 9e9], [[-500, 380, 900], 1900, 6, .77, 0, .16, 8e9]); const dz = p => (p[0] - cc[0]) ** 2 + (p[2] - cc[2]) ** 2;
-    this.sites.forEach((s, i) => { const d = dz(s.p); if (!(lite && i % 2)) A.push([s.p, s.w, 0, s.s, 0, s.h, d + 900]); A.push([V.add(s.p, [0, 14, 0]), s.r * 2.6, 5, s.s, .9, 0, d - 1]); for (const f of lite ? s.fl.slice(0, 4) : s.fl) A.push([f, f[3], 1, f[4], 0, f[5], dz(f)]); });
+    { const c = this.crash, d = dz(c.col); A.push([c.col, 26, 0, .37, 0, 9.5, d + 60]); A.push([V.add(c.col, [0, 2, 0]), 46, 5, .6, .8, 0, d - 1]); c.fl.forEach((f, i) => A.push([f, f[3], 1, .13 + i * .17, 0, 1.3, dz(f)])); }
+    this.sites.forEach((s, i) => { if (s.gone) return; const d = dz(s.p); if (!(lite && i % 2)) A.push([s.p, s.w, 0, s.s, 0, s.h, d + 900]); A.push([V.add(s.p, [0, 14, 0]), s.r * 2.6, 5, s.s, .9, 0, d - 1]); for (const f of lite ? s.fl.slice(0, 4) : s.fl) A.push([f, f[3], 1, f[4], 0, f[5], dz(f)]); });
     for (const b of this.booms) A.push([b.p, b.s * (b.k === 2 ? 1.25 + .16 * b.t : 1), b.k, b.r, b.t, 0, dz(b.p)]); for (const q of this.tracers) { const v = V.norm(q.v); A.push([q.p, 7, 4, v[0], v[1], v[2], dz(q.p)]); }
     A.sort((a, b) => b[6] - a[6]); const n = Math.min(this.MAX, A.length), f = this.buf; for (let i = 0; i < n; i++) { const a = A[i + A.length - n]; f.set([a[0][0], a[0][1], a[0][2], a[1], a[2], a[3], a[4], a[5]], i * 8); }
     GLX.use(P.war, { uVP: cv, uCam: cc, uDepth: dep, uNF: nf }); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); gl.bufferSubData(gl.ARRAY_BUFFER, 0, f, 0, n * 8); gl.drawArraysInstanced(gl.TRIANGLES, 0, 72, n);

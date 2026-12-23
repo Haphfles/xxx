@@ -68,11 +68,12 @@ class Surfer {
   constructor(swell) { this.sw = swell; this.reset(); }
   reset() {
     const sw = this.sw; // next wave with enough time to get ready
-    this.bd = this.bh = this.swimAt = null; this.recall = false; this.sink = 0; this.mom = 1; this.caught = false; this.str = 0; this.nose = this.noseT = this.sup = this.grb = this.flipA = 0;
+    this.bd = this.bh = this.swimAt = null; this.recall = this.free = false; this.dep = this.dv = this.vy = 0; this.sink = 0; this.mom = 1; this.caught = false; this.str = 0; this.nose = this.noseT = this.sup = this.grb = this.flipA = 0;
     if (Wave.coast || sw.zT != null) sw.set(sw.H, sw.hollow);
     const zs = w => sw.zBreak - 2.4 * w.H - 4; let w = null; // roll time forward until the previous wave has just gone by
     for (let i = 0; i < 1200 && !w; i++) { w = sw.waves.find((o, k) => k > 0 && Math.abs(zs(o) + 7.5 * sw.waves[k - 1].H - sw.waves[k - 1].zc) < sw.c * .04); if (!w) sw.step(.05); }
     w = w || sw.waves[sw.waves.length - 1];
+    if (w.vr < w.vl) [w.vr, w.vl] = [w.vl, w.vr]; // the first ride always runs towards the crash site
     this.wave = w; this.x = w.x0 + (w.vr < w.vl ? 1 : -1) * (5.5 + w.H * .8); this.z = sw.zBreak - 2.4 * w.H - 4 + Wave.bend(this.x);
     this.lineup = sw.zBreak - 2.4 * w.H - 4; this.v = [0, 0, 0]; this.h = [0, 0, 1]; this.n = [0, 1, 0]; this.mode = 'prone'; this.lean = 0; this.weight = 0; this.crouch = 0; this.stand = 0; this.air = 0; this.t = 0;
     this.barrel = 0; this.barrelT = 0; this.stall = 0; this.slip = 0; this.spray = 0; this.u0 = null; this.turn = 0; this.wipe = null; this.boost = 0; this.wob = 0; this.P = [this.x, 0, this.z]; this.rel = 0; this.done = 0; this.airSpin = 0; this.a = 9; this.Y = 0; this.q = 9; this.paddle = 0; this.gforce = 1; this.foam = 0; this.dir = Math.sign(this.x - w.x0); this.events = []; this.catchT = 0;
@@ -87,7 +88,8 @@ class Surfer {
     const sw = this.sw, W = sw.waves; this.t += dt; this.events.length = 0;
     this.lean += (inp.lean - this.lean) * (1 - Math.exp(-dt * 7)); this.weight += (inp.weight - this.weight) * (1 - Math.exp(-dt * 6));
     const cr = inp.crouch ? 1 : 0; const wasC = this.crouch; this.crouch += (cr - this.crouch) * (1 - Math.exp(-dt * (cr ? 6 : 11)));
-    this.boost = Math.max(0, this.boost - dt * 2.4);
+    this.boost = Math.max(0, this.boost - dt * 2.4); const tap = inp.sup && !this.pS; this.pS = !!inp.sup;
+    if (this.free) { this.stepFree(dt, inp, tap); return; } if (tap && this.mode === 'prone' && this.flow && this.t > .4 && !this.canPop) { this.toFree(); return; }
     if (this.mode === 'wipe') { this.stepWipe(dt); return; }
     if (this.mode === 'swim') { this.stepSwim(dt, inp); return; }
     const F = this.frame(W, this.x, this.z), e = .02, f2 = {}; Wave.surf(sw.ahead(e), this.x, this.z, f2);
@@ -252,6 +254,25 @@ this.catchT += dt; const zt = V.norm(F.Tz), want = sw.c * V.len(F.Tz) * (1 + cla
   }
   toSwim() { // surfaced: the board is floating somewhere nearby
     if (this.swimAt) [this.x, this.z] = this.swimAt; this.mode = 'swim'; this.paddle = 0; this.stroke = 0; if (!this.bd) this.bd = [this.x + 4, this.z + 5]; const d = [this.bd[0] - this.x, this.bd[1] - this.z], l = Math.hypot(...d) || 1, k = clamp(l, 6.5, 12) / l; this.bd = [this.x + d[0] * k, this.z + d[1] * k]; this.v = [0, 0, 0]; this.n = [0, 1, 0]; this.h = V.norm([this.h[0], 0, this.h[2] + .01]); this.bh = this.bh || [...this.h]; this.t = 0; this.nextWave(); this.events.push('swim');
+  }
+  // ---- off the board to swim wherever you like: the island holds still, and the board waits where you left it
+  toFree() {
+    const s = V.norm([this.h[2], 0, -this.h[0]]); this.bd = [this.P[0], this.P[2]]; this.bh = V.norm([this.h[0], 0, this.h[2] + .001]); this.x = this.P[0] + s[0] * .9; this.z = this.P[2] + s[2] * .9; this.free = true; this.mode = 'swim'; this.canPop = this.recall = false; this.sy = this.P[1]; this.dep = this.dv = this.tv = this.vy = this.edge = 0; this.lean = this.weight = this.paddle = 0; this.stroke = 0; this.v = [0, 0, 0]; this.n = [0, 1, 0]; this.h = [...this.bh]; this.t = 0; for (const w of this.sw.waves) w.xt = null; this.events.push('swim', 'free');
+  }
+  toBoard() { // back on it, facing the beach, with the next wave on its way
+    this.free = false; this.x = this.bd[0]; this.z = this.bd[1]; this.h = V.norm([this.bh[0], 0, this.bh[2]]); this.v = [0, 0, 0]; this.u0 = null; this.bd = this.bh = this.swimAt = null; this.dep = this.dv = this.vy = 0; this.toProne(); const F = this.frame(this.sw.waves, this.x, this.z); this.P = F.P;
+  }
+  stepFree(dt, inp, tap) {
+    const sw = this.sw, W = sw.waves; this.bdist = Math.hypot(this.bd[0] - this.x, this.bd[1] - this.z); if ((tap || this.recall) && this.t > .4) { this.recall = false; if (this.bdist < 3.2 && this.dep < .6) { this.toBoard(); this.events.push('board'); } else this.events.push('home'); return; }
+    this.paddle += (Math.max(0, inp.weight) - this.paddle) * Math.min(1, dt * 4); this.stroke += dt * (1.6 + 4.6 * this.paddle); this.tv += (-inp.lean * 1.75 - this.tv) * Math.min(1, dt * 4.5); this.h = V.norm(V.rot(this.h, [0, 1, 0], this.tv * dt));
+    // a breaking wave is about to roll over: he ducks under it by himself
+    let duck = 0; for (const w of W) { const r = this.z - Wave.bend(this.x) - w.zc; if ((w.dk || 0) < .6 && r < 1.4 * w.H + 1.15 * sw.c && r > -2.6 * w.H && Math.max(w.Rl, w.Rr) > -4 && this.x > w.x0 - w.Rl - 9 && this.x < w.x0 + w.Rr + 9) duck = 1; } this.duck = duck;
+    const d = this.z - Wave.shoreZ(this.x), mx = Math.max(0, 4.3 * (1 - Math.exp(Math.min(0, d * .05) / 4.3)) - 1.35), vt = inp.crouch ? 2.1 : duck ? (1.9 - this.dep) * 2.2 : this.dep > 0 ? -1.35 : 0, d0 = this.dep;
+    this.dv += (vt - this.dv) * Math.min(1, dt * 3.2); this.dep = clamp(this.dep + this.dv * dt, 0, mx); if (this.dep === 0) { if (d0 > 0 && this.dv < -.5) this.events.push('surface'); this.dv = Math.max(0, this.dv); } else if (this.dep === mx) this.dv = Math.min(0, this.dv); this.vy = (d0 - this.dep) / dt;
+    const sp = (this.paddle * (3.9 + .35 * Math.sin(2 * this.stroke)) + Math.min(0, inp.weight) * 1.1) * (this.dep > .5 ? 1.15 : 1); this.v = V.mix(this.v, V.mul(this.h, sp), Math.min(1, dt * 2.2)); this.x += this.v[0] * dt; this.z += this.v[2] * dt;
+    // the edge of the bay: a current that gets stronger the further out you push
+    const ex = Math.abs(this.x + 60) - 250, ez = -425 - d; this.edge = ex > 0 || ez > 0 ? 1 : 0; if (ex > 0) this.x -= Math.sign(this.x + 60) * Math.min(7, ex * .5) * dt; if (ez > 0) this.z += Math.min(7, ez * .5) * dt; this.z = Math.min(this.z, Wave.shoreZ(this.x) - 13);
+    const g = Wave.heightAt(W, this.x, this.z), k = Math.exp(-this.dep * .8); this.sy += (g.y - this.sy) * Math.min(1, dt * 9); this.P = [this.x, this.sy * k - this.dep, this.z]; this.rel = V.len(this.v); this.a = 9; this.Y = 0; this.q = 9; this.w = null; this.A = 99; this.barrel *= .95; this.spray = 0; this.u0 = null; this.turn = 0;
   }
   stepSwim(dt, inp) {
     const sw = this.sw, o = {}, W = sw.waves; this.paddle += (inp.paddle - this.paddle) * Math.min(1, dt * 5); this.stroke += dt * (1.6 + 5 * this.paddle);

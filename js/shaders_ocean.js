@@ -114,6 +114,7 @@ const FS_WATER = GLSL_COAST + GLSL_LIGHT + GLSL_SAND + `in vec3 vP,vN,vTx,vTz;in
 uniform sampler2D uS0,uS1,uS2,uFoamT,uSim;uniform sampler3D uN3;uniform float uL0,uL1,uL2,uSize,uC;uniform vec2 uCen;uniform vec3 uDeep;uniform vec3 uBoard;uniform vec3 uBoardP,uBoardF;
 float hgp(float c,float g){float k=1.+g*g-2.*g*c;return (1.-g*g)/(k*sqrt(k))*.0795775;}
 float lmp(vec3 p){return texture(uN3,p).g*.50+texture(uN3,p*3.1+.4).g*.32+texture(uN3,p*8.3+.1).g*.18;}
+uniform vec4 uShark;uniform vec3 uSharkF;
 void main(){vec3 V=uCam-vP;float dist=length(V);V/=dist;float ww=vA.x,th=vA.y,ao=vA.z,shw=vA.w,face=vB.x,a=vB.y,hh=vB.z;vec3 N0=normalize(vN),Tx=normalize(vTx),Tz=normalize(vTz);
  float d=vU.y-shoreZ(vU.x);if(d>26.)discard;float calm=1.-.6*ss(-70.,-6.,d);
  // --- normals from the three FFT cascades + board wake
@@ -152,6 +153,8 @@ void main(){vec3 V=uCam-vP;float dist=length(V);V/=dist;float ww=vA.x,th=vA.y,ao
   float cl=clamp(log2(dist/18.),0.,6.);float c1=textureLod(uFoamT,bp/7.3+vec2(uTime*.021,uTime*.013),cl).a,c2=textureLod(uFoamT,bp.yx/6.1-vec2(uTime*.017,-uTime*.019),cl).a;float ca=.62+2.3*pow(clamp(1.-max(c1,c2)*1.05,0.,1.),2.)*ss(12.,1.,wd);
   vec3 lit=bot*(E*max(uSun.y,.06)*.95/3.14159*ca*bs*mix(.5,1.,sun)+uAmb*.9);vec3 Tb=exp(-vec3(.40,.066,.050)*(path+wd));body=mix(body,lit,Tb*(1.-ss(9.,16.,wd)));}
  vec3 col=mix(body,mix(body*.8,env,mix(ao,1.,.12)*(1.-under*.72)),F);
+ // a long dark shape under the surface
+ if(uShark.w>.01){vec3 q=vP-uShark.xyz;float al=dot(q,uSharkF);float pe=length(q-uSharkF*al);al/=1.28;pe/=1.28;float bw=.62*sqrt(max(1.-pow(abs(al-.15)/1.95,2.),0.))+.02;col*=1.-.80*uShark.w*ss(bw,bw*.35,pe)*ss(2.1,1.5,abs(al));}
  // --- sun glitter
  {vec3 H=normalize(V+uSun);float nh=max(dot(N,H),0.),al=clamp(.018+rough*.85,.018,.6);float a2_=al*al;float D=a2_/(3.14159*pow(nh*nh*(a2_-1.)+1.,2.));float nl=max(dot(N,uSun),0.);float vis=.25/max(mix(nv,1.,al)*mix(nl,1.,al),.02);float fh=.02+.98*pow(1.-max(dot(V,H),0.),5.);
   col+=min(E*D*vis*fh*nl,vec3(70.))*sun*bs;}
