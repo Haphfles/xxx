@@ -23,6 +23,12 @@ const Sound = {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(90, t); f.frequency.exponentialRampToValueAtTime(520, t + 3.4); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.30, t + 3.1); g.gain.exponentialRampToValueAtTime(.0001, t + 4.2);
     for (const [q, e] of [[41, 58], [43.5, 61], [82, 110]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(q, t); o.frequency.exponentialRampToValueAtTime(e, t + 3.4); o.connect(f); o.start(t); o.stop(t + 4.3); } f.connect(g); g.connect(this.tube);
   },
+  // plucked notes: one step higher with every move in a combo
+  pluck(f, v, at = 0, len = .5) { if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at; for (const [m, k, type] of [[1, 1, 'triangle'], [2.01, .35, 'sine'], [3.98, .12, 'sine']]) { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f * m; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v * k, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + len / Math.sqrt(m)); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + len + .05); } },
+  step: i => 392 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(i / 5)),
+  tick(k) { this.pluck(this.step(5 + Math.min(9, Math.floor(k * 8))), .022, 0, .12); },
+  ding(combo, w) { const i = Math.min(8, combo - 1); this.pluck(this.step(i), .10 + .06 * w); this.pluck(this.step(i + 2), .08 + .06 * w, .07); if (w > .5) { this.pluck(this.step(i + 4), .12, .14, .8); this.boom(.25, 0); } },
+  fanfare() { [0, 2, 3, 5, 7, 8, 10].forEach((n, i) => this.pluck(this.step(n), .13, i * .085, i > 5 ? 1.6 : .6)); this.boom(.5, 0); },
   drone(k) {
     if (!this.ctx) return; if (!this.eng) { const c = this.ctx, g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; for (const q of [62, 64.3, 93.5, 97]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(f); o.start(); } f.connect(g); g.connect(this.tube); this.eng = g.gain; } this.set(this.eng, .055 * k * k, .5);
   },

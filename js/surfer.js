@@ -1,4 +1,4 @@
-/* The cat: signed-distance sculpt -> mesh -> four-legged skeleton with real cat joints, plus board, poses and ragdoll */
+/* The cat: signed-distance sculpt -> mesh -> four-legged skeleton with real cat joints, plus poses and ragdoll */
 const Body = (() => {
   // rest pose, standing square on all fours. +X left, +Y up, +Z nose. Elbows point back, knees forward, hocks back
   const J = { P: [0, .50, -.36], M: [0, .53, -.06], C: [0, .50, .24], H: [0, .735, .52] };
@@ -54,7 +54,7 @@ const Body = (() => {
       const up = S(-.28, .16, q[2]), hd = S(-.13, .085, V.dot(V.sub(q, NC), NA)) * S(.20, .32, q[2]); add(0, tor * (1 - up)); add(1, tor * up * (1 - hd)); add(2, tor * up * hd); FL.push(furAt(p, g));
       const e = Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, 4), s = e.reduce((a, b) => a + b[1], 0); for (let k = 0; k < 4; k++) { B.push(e[k] ? +e[k][0] : 0); W.push(e[k] ? e[k][1] / s : 0); } M.push(g.h < Math.min(g.n, g.t) ? .3 : 0);
     }
-    tail(P, N, B, W, M, I, FL); while (FL.length < P.length / 3) FL.push(0); board(P, N, B, W, M, I); while (FL.length < P.length / 3) FL.push(0);
+    tail(P, N, B, W, M, I, FL); while (FL.length < P.length / 3) FL.push(0); 
     return GLX.mesh({ 0: [new Float32Array(P), 3], 1: [new Float32Array(N), 3], 2: [new Float32Array(B), 4], 3: [new Float32Array(W), 4], 6: [new Float32Array(M), 1], 7: [new Float32Array(FL), 1] }, new Uint32Array(I));
   }
   // tail: a soft tube on five extra bones, plus whiskers fixed to the head
@@ -63,15 +63,7 @@ const Body = (() => {
     const nr = 12, nj = 30, b = P.length / 3; for (let j = 0; j <= nj; j++) for (let i = 0; i <= nr; i++) { const u = j / nj, a = i / nr * 6.28318, rad = (  .031 - .008 * u) * Math.sqrt(Math.max(.0004, 1 - Math.max(0, (u - .93) / .07) ** 2)), z = TR[2] + .03 - u * (TL * NT + .02); P.push(TR[0] + Math.cos(a) * rad, TR[1] + Math.sin(a) * rad, z); N.push(...V.norm([Math.cos(a), Math.sin(a), u > .93 ? -(u - .93) * 14 : 0])); const f = clamp((TR[2] - z) / TL - .5, 0, NT - 1), k = Math.min(NT - 2, Math.floor(f)), e = f - k; B.push(15 + k, 16 + k, 0, 0); W.push(1 - e, e, 0, 0); M.push(5); FL.push(.030 + .040 * Math.min(1, u * 3)); if (j < nj && i < nr) { const q = b + j * (nr + 1) + i; I.push(q, q + 1, q + nr + 1, q + 1, q + nr + 2, q + nr + 1); } }
     for (const s of [1, -1]) for (let k = 0; k < 5; k++) { const a = [s * (.030 + .004 * k), 1.672 - .007 * k, .138 - .007 * k], c = [s * (.150 + .012 * (k % 2)), 1.715 - .030 * k, .125 - .012 * k], d = [s * (.225 + .012 * (k % 3)), 1.700 - .042 * k, .085 - .012 * k], o = P.length / 3; [[a, .0011], [c, .0009], [d, .0003]].forEach(([q, w]) => { const p = fromHead(q); for (const y of [w, -w]) { P.push(p[0], p[1] + y, p[2]); N.push(0, .3, .95); B.push(2, 0, 0, 0); W.push(1, 0, 0, 0); M.push(4); FL.push(0); } }); I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4, o + 3, o + 5, o + 4); }
   }
-  const BL = .94; // half length: a 6'2" shortboard
-  const outline = t => { const u = t < .5 ? 1 - t / .5 : (t - .5) / .5; return t > .5 ? .243 * Math.pow(Math.max(0, 1 - Math.pow(u, 2.35)), .62) : .243 * Math.pow(Math.max(0, 1 - Math.pow(u, 2.9) * .955), .72) * (t < .012 ? .92 : 1); };
-  const rocker = z => z > 0 ? .135 * Math.pow(z / BL, 2.5) : .055 * Math.pow(-z / BL, 2.2);
-  function board(P, N, B, W, M, I) {
-    const nu = 40, nr = 20, base = P.length / 3; const pt = (i, k) => { const t = Math.min(1, Math.max(0, i / nu)), tt = .5 - .5 * Math.cos(t * Math.PI), z = (tt * 2 - 1) * BL, w = Math.max(outline(tt), .002), th = .032 * Math.pow(Math.max(.02, 1 - Math.pow(Math.abs(tt * 2 - 1), 3)), .6) + .004, a = k / nr * 6.28318, c = Math.cos(a), s = Math.sin(a), sg = Math.sign; return [sg(c) * Math.pow(Math.abs(c), .62) * w, rocker(z) + .035 + sg(s) * Math.pow(Math.abs(s), .8) * th * (s > 0 ? 1 : .85), z]; };
-    for (let i = 0; i <= nu; i++) for (let k = 0; k <= nr; k++) { const p = pt(i, k), a = V.sub(pt(Math.min(nu, i + 1), k), pt(Math.max(0, i - 1), k)), b = V.sub(pt(i, k + 1), pt(i, k - 1)); let n = V.norm(V.cross(b, a)); if (n[0] * p[0] + n[1] * (p[1] - rocker(p[2]) - .035) * 6 < 0) n = V.mul(n, -1); P.push(...p); N.push(...n); B.push(13, 0, 0, 0); W.push(1, 0, 0, 0); M.push(k <= nr / 2 ? 1 : 2); if (i < nu && k < nr) { const q = base + i * (nr + 1) + k; I.push(q, q + nr + 1, q + 1, q + 1, q + nr + 1, q + nr + 2); } }
-    const fin = (x, z, s, cant) => { const o = P.length / 3, y = rocker(z) + .012; for (const sd of [-1, 1]) for (const [a, b, c] of [[.055, 0, .005], [-.05, 0, .003], [-.035, -.05, .004], [-.075, -.105, .001], [-.092, -.112, .001], [.01, -.055, .004]]) { P.push(x + sd * c + b * cant * s, y + b * s, z + a * s); N.push(sd, 0, 0); B.push(13, 0, 0, 0); W.push(1, 0, 0, 0); M.push(3); } for (const q of [0, 6]) I.push(q + o, q + o + 1, q + o + 5, q + o + 1, q + o + 2, q + o + 5, q + o + 2, q + o + 3, q + o + 5, q + o + 3, q + o + 4, q + o + 5); };
-    fin(0, -.80, 1, 0); fin(.15, -.62, 1, -.12); fin(-.15, -.62, 1, .12);
-  }
+  const { BL, rocker } = Boards;
   // ---------- skeleton
   const frame = (o, up, side) => { const y = V.norm(up), z = V.norm(V.cross(side, y)), x = V.cross(y, z); return M4.basis(x, y, z, o); };
 

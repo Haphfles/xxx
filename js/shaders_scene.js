@@ -60,11 +60,7 @@ void main(){vec3 N=normalize(vN),V=normalize(uCam-vP);if(dot(N,V)<0.)N=-N;vec3 p
   // street life: grime on legs, belly and flanks, greasy dark patches, and an old scar over one eye
   float dn=texture(uN3,b0*3.1+.37).a,dm=texture(uN3,b0*7.3+.11).g;float dirt=head?.28+.55*smoothstep(.47,.58,dn):max(smoothstep(.46,.10,b0.y+(dn-.5)*.55),.22+.78*smoothstep(.46,.56,dn));dirt*=.55+.6*dm;if(fur>.5){alb=mix(alb,vec3(dot(alb,vec3(.35,.5,.15)))*vec3(1.,.90,.76),.38);alb=mix(alb,vec3(.085,.062,.042),clamp(dirt,0.,.86));}
   if(head&&p.z>.04){float sx=p.x+.057-(p.y-1.722)*.35;float sc=(1.-smoothstep(.0022,.0055,abs(sx)))*(box(p.y,1.750,1.792,.004)+box(p.y,1.672,1.693,.004));alb=mix(alb,vec3(.55,.25,.21),sc*.9);if(sc>.6)fur=0.;}
- }else if(vM<2.5){float w=ax/.245;float z=p.z;alb=vec3(.82,.80,.74);
-   if(vM<1.5){float st=smoothstep(.0035,.002,ax);float bn=box(z,.34,.62,.003);alb=mix(alb,uTint*1.05,bn);alb=mix(alb,vec3(.86,.42,.16),box(z,.30,.325,.002));alb=mix(alb,vec3(.03,.035,.04),box(z,-.80,-.52,.004)*step(ax,.15));alb=mix(alb,vec3(.30,.19,.10),st);float wax=texture(uN3,vec3(p.x*3.,z*3.,.5)).g;alb=mix(alb,vec3(.9),box(z,-.5,.3,.05)*(1.-smoothstep(.12,.19,ax))*smoothstep(.45,.7,wax)*.5);}
-   else{alb=mix(alb,uTint,smoothstep(-.18,-.2,z-ax*1.4));alb=mix(alb,vec3(.86,.42,.16),box(z-ax*1.4,-.18,-.15,.002));}gl=.9;}
- else if(vM<3.5){alb=vec3(.025,.03,.035);gl=.8;}
- else if(vM<4.5){alb=vec3(.85,.82,.76);gl=.3;}
+ }else if(vM<4.5){alb=vec3(.85,.82,.76);gl=.3;}
  else{float u=-p.z-.085;fur=1.;gl=.12;float wn=texture(uN3,p*1.7).a-.5,fi=texture(uN3,p*vec3(9.,9.,3.)).a;alb=mix(mix(vec3(.50,.205,.055),vec3(.66,.33,.115),fi),vec3(.225,.070,.016),smoothstep(.0,.5,sin(u*62.+wn*6.))*.85);alb=mix(alb,vec3(.20,.062,.015),smoothstep(.66,.70,u));alb=mix(alb,vec3(.085,.062,.042),.25+.45*smoothstep(.45,.6,texture(uN3,p*3.1+.37).a));}
  float cov=1.;if(fur>.5){float px=distance(vP,uCam)*.0011;vec3 mt=texture(uN3,vR*6.5+.2).rga-.5;vec3 c=(vR+mt*.085*vS*vS)*250.;vec3 h=hs(floor(c)+vec3(61.,17.,133.));float ds=length(fract(c)-.5-(h-.5)*.35);float tl=(.40+.60*h.z)*(.42+1.10*smoothstep(.36,.60,texture(uN3,vR*8.5+.6).a));float w=.66*(1.-vS/tl);float na=smoothstep(w+.10,w-.10,ds);float cl=texture(uN3,vR*2.6).g;float fa=clamp((1.-vS)*1.5-.25-(1.-cl)*.5*vS,0.,1.);cov=vS>0.?mix(na,fa,smoothstep(.45,1.5,px*265.)):1.;if(cov<.06)discard;alb*=mix(.42,1.18,sqrt(vS))*(.82+.36*h.x*(1.-smoothstep(.45,1.5,px*265.))+.18*smoothstep(.45,1.5,px*265.));sss=.7;}
  else if(vS>0.)discard;

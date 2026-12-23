@@ -92,13 +92,13 @@ const Drift = {
     }
     if (riding) { const S = this.site().nose; if (Math.hypot(P[0] - S[0], P[2] - S[2] - Wave.coast) < (this.eden ? 15 : 12)) { s.crash(this.eden ? 'hit the tree' : 'hit the plane', s.v); this.ev.push(['', 0, 'hit']); return; } }
     this.list = this.list.filter(o => { const d = Math.hypot(o.x - P[0], o.z - P[2]); return d < 190 && o.z > P[2] - 40 && o.z < Wave.shoreZ(o.x) - 22; });
-    if (s.free) for (const [x, z, R] of this.solids()) { const dx = s.x - x, dz = s.z - z - Wave.coast, l = Math.hypot(dx, dz) || 1; if (l < R) { s.x += dx / l * (R - l); s.z += dz / l * (R - l); } }
+    if (s.free || s.mode === 'prone') for (const [x, z, R] of this.solids()) { const dx = s.x - x, dz = s.z - z - Wave.coast, l = Math.hypot(dx, dz) || 1; if (l < R) { s.x += dx / l * (R - l); s.z += dz / l * (R - l); } }
     if (this.eden) Eden.dolphins(dt, s, sw, riding || !!s.free && s.rel > 2); else this.stepShark(dt, s, sw, riding, idle);
   },
   attack(s, sw) { const d = s.dir || 1; this.shark = { ph: 'come', t: 0, rel: [d * 24, 9], d, p: null, f: [-d, 0, 0], jaw: 0, sw: 0, up: [0, 1, 0], lift: 0 }; this.ev.push(['Shark!', 0, 'warn']); },
   stepShark(dt, s, sw, riding, idle) {
     this.slow = 0; this.burst = null; let k = this.shark; const P = s.P, r = this.r;
-    if (!k) { if (idle && (s.mode === 'swim' || this.fell) && r() < dt * (s.free ? .035 : .5)) { const a = r() * 6.28; this.shark = { ph: 'circle', t: 0, a, R: 17, p: null, f: [1, 0, 0], jaw: 0, sw: 0, up: [0, 1, 0], lift: 0 }; this.fell = 0; } return; }
+    if (!k) { if (idle && (s.mode === 'swim' || this.fell) && r() < dt * (s.free || s.roam ? .035 : .5)) { const a = r() * 6.28; this.shark = { ph: 'circle', t: 0, a, R: 17, p: null, f: [1, 0, 0], jaw: 0, sw: 0, up: [0, 1, 0], lift: 0 }; this.fell = 0; } return; }
     k.t += dt; if (s.mode === 'wipe') this.fell = 1; const sm = u => u * u * (3 - 2 * u); let x, z, y = -.76, pitch = 0, rate = 7;
     if (k.ph === 'circle') { // it only looks. Closer while he swims
       const R = s.mode === 'swim' ? 5.2 : 11; k.R += (R - k.R) * (1 - Math.exp(-dt * .5)); k.a += dt * 2.6 / k.R * 1.3; x = P[0] + Math.cos(k.a) * k.R; z = P[2] + Math.sin(k.a) * k.R; if (riding || k.t > 26) k.ph = 'go', k.t = 0; k.last = [x, z];
