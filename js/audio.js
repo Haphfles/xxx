@@ -1,0 +1,23 @@
+/* Procedural sound: surf, wind, board hiss, tube resonance */
+const Sound = {
+  on: true, ctx: null,
+  start() {
+    if (this.ctx) { this.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C(), n = c.sampleRate * 5;
+    const mk = br => { const b = c.createBuffer(2, n, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (br) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } for (let i = 0; i < 4000; i++) { const f = i / 4000; d[i] = d[i] * f + d[n - 4000 + i] * (1 - f); } } return b; }, white = mk(0), brown = this.brown = mk(1);
+    this.master = c.createGain(); this.tube = c.createBiquadFilter(); this.tube.type = 'lowpass'; this.tube.frequency.value = 18000; this.tube.Q.value = .8; const cp = c.createDynamicsCompressor(); this.tube.connect(cp); cp.connect(this.master); this.master.connect(c.destination); this.master.gain.value = 0;
+    const v = (buf, type, f, q, rate = 1) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.loopEnd = 5 - 4000 / c.sampleRate; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner(); s.connect(b); b.connect(g); g.connect(p); p.connect(this.tube); s.start(0, Math.random() * 4); return { g: g.gain, f: b.frequency, p: p.pan }; };
+    this.sea = v(brown, 'lowpass', 420, .3); this.rumble = v(brown, 'lowpass', 150, .8, .8); this.break = v(white, 'bandpass', 700, .35, .7); this.hiss = v(white, 'highpass', 3200, .4); this.swash = v(white, 'bandpass', 1700, .5); this.wind = v(brown, 'bandpass', 520, .7, 1.4);
+  },
+  set(p, v, t = .12) { p.setTargetAtTime(v, this.ctx.currentTime, t); },
+  update(s) {
+    if (!this.ctx) return; this.set(this.master.gain, this.on && !s.muted ? .8 : 0, .25); const n = clamp(1 - s.curl / 45, 0, 1) ** 1.6 * s.size, sp = clamp(s.speed / 16, 0, 1);
+    this.set(this.sea.g, .42); this.set(this.rumble.g, .15 + 1.25 * n + s.tube * .5); this.set(this.break.g, .02 + .24 * n); this.set(this.break.f, 500 + 500 * n); this.set(this.break.p, clamp(s.pan, -.8, .8)); this.set(this.hiss.g, s.ride * (.012 + .055 * sp * sp + .13 * s.spray), .05); this.set(this.swash.g, s.ride * (.02 + .10 * sp) + s.paddle * .05, .06); this.set(this.swash.f, 900 + 2200 * sp); this.set(this.wind.g, .05 + .32 * sp * s.ride + s.air * .2); this.set(this.wind.f, 380 + 600 * sp); this.set(this.tube.frequency, lerp(18000, 850, s.tube), .15);
+  },
+  boom(k, pan) { // a distant thump, then the rumble rolling around the hills
+    if (!this.ctx || !this.brown) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = this.brown; s.playbackRate.value = .7 + Math.random() * .4; f.type = 'lowpass'; f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(70, t + 1.6); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.1 * k, t + .025); g.gain.exponentialRampToValueAtTime(.001, t + 2.8); p.pan.value = pan; s.connect(f); f.connect(g); g.connect(p); p.connect(this.tube); s.start(t, Math.random() * 1.8); s.stop(t + 3);
+  },
+  drone(k) {
+    if (!this.ctx) return; if (!this.eng) { const c = this.ctx, g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; for (const q of [62, 64.3, 93.5, 97]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(f); o.start(); } f.connect(g); g.connect(this.tube); this.eng = g.gain; } this.set(this.eng, .055 * k * k, .5);
+  },
+  splash(k = 1) { if (!this.ctx) return; for (const [p, v] of [[this.break.g, .7], [this.rumble.g, 1.6]]) { p.cancelScheduledValues(this.ctx.currentTime); p.setValueAtTime(v * k, this.ctx.currentTime); p.setTargetAtTime(.1, this.ctx.currentTime + .1, .5); } }
+};
