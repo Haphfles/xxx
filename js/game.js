@@ -18,15 +18,22 @@
   });
   addEventListener('keyup', e => keys[e.code] = false); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
   const cv = $('view'); let drag = null;
-  cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; if (e.pointerType === 'touch' && e.clientX < innerWidth * .5) { touch.id = e.pointerId; touch.ox = e.clientX; touch.oy = e.clientY; touch.on = true; $('stick').style.cssText = `left:${e.clientX - 56}px;top:${e.clientY - 56}px;display:block`; } else drag = [e.clientX, e.clientY, e.pointerId]; cv.setPointerCapture(e.pointerId); });
-  cv.addEventListener('pointermove', e => { if (touch.on && e.pointerId === touch.id) { touch.x = clamp((e.clientX - touch.ox) / 52, -1, 1); touch.y = clamp((e.clientY - touch.oy) / 52, -1, 1); $('nub').style.transform = `translate(${touch.x * 34}px,${touch.y * 34}px)`; } else if (drag && drag[2] === e.pointerId) { cam.yaw -= (e.clientX - drag[0]) * .005; cam.pitch = clamp(cam.pitch + (e.clientY - drag[1]) * .004, -.5, 1.1); cam.hold = 2; drag[0] = e.clientX; drag[1] = e.clientY; } });
-  for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (e.pointerId === touch.id) { touch.on = false; touch.x = touch.y = 0; touch.id = null; $('stick').style.display = 'none'; } else drag = null; });
+  cv.addEventListener('pointerdown', e => { if (mode !== 'play') return; if (e.pointerType === 'touch' && e.clientX < innerWidth * .5) { touch.id = e.pointerId; touch.ox = e.clientX; touch.oy = e.clientY; touch.on = true; $('stick').style.cssText = `left:${e.clientX - 56}px;top:${e.clientY - 56}px;bottom:auto;opacity:1`; } else drag = [e.clientX, e.clientY, e.pointerId]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (touch.on && e.pointerId === touch.id) { { const dx = e.clientX - touch.ox, dy = e.clientY - touch.oy, l = Math.hypot(dx, dy); if (l > 60) { touch.ox += dx * (1 - 60 / l); touch.oy += dy * (1 - 60 / l); $('stick').style.left = touch.ox - 56 + 'px'; $('stick').style.top = touch.oy - 56 + 'px'; } } touch.x = clamp((e.clientX - touch.ox) / 52, -1, 1); touch.y = clamp((e.clientY - touch.oy) / 52, -1, 1); $('nub').style.transform = `translate(${touch.x * 34}px,${touch.y * 34}px)`; } else if (drag && drag[2] === e.pointerId) { cam.yaw -= (e.clientX - drag[0]) * .005; cam.pitch = clamp(cam.pitch + (e.clientY - drag[1]) * .004, -.5, 1.1); cam.hold = 2; drag[0] = e.clientX; drag[1] = e.clientY; } });
+  for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (e.pointerId === touch.id) { touch.on = false; touch.x = touch.y = 0; touch.id = null; $('stick').style.cssText = $('nub').style.transform = ''; } else drag = null; });
   const pop = $('popb'); pop.addEventListener('pointerdown', e => { e.preventDefault(); touch.btn = true; popEdge = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) pop.addEventListener(n, () => touch.btn = false);
   const sup = $('supb'); sup.addEventListener('pointerdown', e => { e.preventDefault(); touch.sup = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) sup.addEventListener(n, () => touch.sup = false);
   addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
   let padA = false, padY = false, padS = false;
-  function readInput() {
-    let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), c = !!keys.Space; if (touch.on) { x = touch.x; y = -touch.y; } if (touch.btn) c = true;
+  // on a touch screen, pushing right sends him to the right of the picture, also when he is facing you
+  function onScreen(x, dt) {
+    const s = surfer; if (Math.abs(x) < .15) { touch.sg = 0; touch.rest = 0; return 0; } if (s.mode === 'air' || s.mode === 'wipe') return x;
+    const r = V.norm(V.cross(cam.f, [0, 1, 0])), a = V.norm([cam.f[0], 0, cam.f[2]]), away = V.dot(V.norm([s.h[0], 0, s.h[2]]), a), sg = Math.sign(x);
+    if (touch.sg !== sg) { touch.sg = sg; touch.inv = away < -.17; touch.rest = 0; } else if (touch.inv && away > .5) { touch.inv = false; touch.rest = .7; } // the camera has come round behind him: hold the line a moment, then steer as usual
+    touch.rest = Math.max(0, (touch.rest || 0) - dt); return touch.rest ? 0 : touch.inv ? -x : x;
+  }
+  function readInput(dt) {
+    let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), c = !!keys.Space; if (touch.on) { x = onScreen(touch.x, dt || 1 / 60); y = Math.abs(touch.y) < .3 ? 0 : -Math.sign(touch.y) * (Math.abs(touch.y) - .3) / .7; } else touch.sg = 0; if (touch.btn) c = true;
     let gp = null; try { gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected); } catch { } if (gp) { const dz = v => Math.abs(v) < .14 ? 0 : (v - Math.sign(v) * .14) / .86; const gx = dz(gp.axes[0] || 0), gy = -dz(gp.axes[1] || 0); if (gx || gy || gp.buttons[0]?.pressed) usedPad = true; if (Math.abs(gx) > Math.abs(x)) x = gx; if (Math.abs(gy) > Math.abs(y)) y = gy; const a = gp.buttons[0]?.pressed; if (a) c = true; if (a && !padA) popEdge = true; padA = a; if (gp.buttons[3]?.pressed && !padY) cycleCam(); padY = gp.buttons[3]?.pressed; if (gp.buttons[9]?.pressed && !padS) mode === 'play' ? menu() : go(); padS = gp.buttons[9]?.pressed; const rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0); if (rx || ry) { cam.yaw -= rx * .045; cam.pitch = clamp(cam.pitch + ry * .03, -.5, 1.1); cam.hold = 1; } if (gp.buttons[7]?.value > .3) keys._slow = true; else keys._slow = false; }
     inp.sup = !!(keys.KeyF || touch.sup || gp?.buttons[2]?.pressed); inp.lean = x; inp.weight = y; inp.paddle = Math.max(0, y); inp.crouch = c; inp.pop = popEdge; popEdge = false;
   }
@@ -137,7 +144,7 @@
       else if (e === 'rideEnd') { endRide(false); cam.soft = 0; } else if (e === 'wipe') { endRide(true); }
       else if (e === 'swim') { swap = { S: st.last, t: 0, d: .9 }; doll = null; cam.sw = null; cam.soft = 0; }
       else if (e === 'board') { swap = { S: st.last, t: 0, d: 1.15, up: .3 }; boardFree = null; cam.soft = 0; Sound.splash(.2); }
-      else if (e === 'caught') cam.soft = 0; else if (e === 'missed') note('It rolled under you. Another one is coming');
+      else if (e === 'caught') { if (!touchy()) cam.soft = 0; } else if (e === 'missed') note('It rolled under you. Another one is coming');
     }
   }
   function endRide(fell) {
@@ -195,24 +202,31 @@
 
   // ---------- cameras
   const blocked = (a, b) => { for (let i = 1; i < 20; i++) { const u = i / 20; if (Wave.under(swell.waves, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)) return true; } return false; };
+  // touch: where the camera goes for an angle off the line of the wave. 0 looks along it, more looks at the beach from over the wave
+  const over = (P, H, dir, th, yaw = 0) => { const q = V.rot([dir * Math.cos(th), 0, Math.sin(th)], [0, 1, 0], yaw), r = 5 + .35 * H; return [P[0] - q[0] * r, Math.max(P[1], .3 * H) + 1.6 + .36 * H, P[2] - q[2] * r + 1.3 + .3 * H]; };
   function camera(dt, real) {
     const s = surfer, P = s.P, H = swell.H; cam.hold = Math.max(0, (cam.hold || 0) - real); if (!cam.hold && !drag) { cam.yaw *= Math.exp(-real * 2.2); cam.pitch *= Math.exp(-real * 2.2); }
-    const c0 = opt.cam, wait = s.mode === 'prone' || s.mode === 'stand' && !s.caught; /* keep the incoming wave in view until he is riding it */ let want, look, fov = .92, k = 5.5, up = [0, 1, 0];
+    const hand = touchy(); cam.early = s.mode === 'prone' && s.canPop ? .6 : Math.max(0, (cam.early || 0) - dt); const c0 = opt.cam, wait = s.mode === 'prone' && !(hand && cam.early) || s.mode === 'stand' && !s.caught; /* keep the incoming wave in view until he is riding it */ let want, look, fov = .92, k = 5.5, up = [0, 1, 0];
     if (mode === 'menu' || mode === 'load') { // slow film shots along the line-up
       menuT += real; const w = swell.waves.filter(w => w.zc > swell.zBreak + 10 && w.zc < -95).sort((a, b) => a.zc - b.zc)[0] || swell.waves[1], sh = Math.floor(menuT / 16) % 3, u = menuT % 16 / 16, R_ = Math.max(w.Rr, 0);
       const x = w.x0 + R_, z = w.zc + Wave.bend(x); if (sh === 0) { want = [x + 26 + 6 * u, 1.6 + H * .55, z + 9 + H * 2.2]; look = [x - 2, H * .55, z + H * .2]; fov = .70; } else if (sh === 1) { want = [x + 46 - 8 * u, 9 + H * 1.6, z - 34]; look = [x - 14, 2, z + 26]; fov = .85; } else { want = [x + 34, 1.3 + H * .3, z + 22 + H * 2]; look = [x + 1, H * .5, z]; fov = .5; }
       if (cam.shot !== sh || cam.w !== w.id) { cam.shot = sh; cam.w = w.id; cam.init = false; } k = 3;
     } else {
-      const vx = wait ? 0 : s.v[0], line = V.norm([vx * 1.0 + s.dir * .01, 0, wait ? 1 : clamp(s.v[2], -2, 8) * .42]); if (s.mode !== 'wipe') cam.dir = V.norm(V.mix(cam.dir, line, 1 - Math.exp(-dt * (wait ? 3 : 1.9)))); let d = cam.dir; cam.tube = ap(cam.tube, s.barrel, 3, dt); const c = opt.cam;
+      const vx = wait ? 0 : s.v[0], line = V.norm([vx * 1.0 + s.dir * .01, 0, wait ? 1 : clamp(s.v[2], -2, 8) * .42]); if (hand && wait) cam.ts = cam.th = -.1; if (hand && !wait) { // touch: over his shoulder, turning with him. At first down the line, so the view does not spin as he stands up
+        if (s.mode === 'stand' || s.mode === 'prone') cam.th = clamp(Math.atan2(s.h[2], s.h[0] * s.dir) * .8, -.35, s.mode === 'prone' ? .2 : lerp(.2, 1.2, clamp(s.popT / 1.6, 0, 1))); 
+        let th = cam.th || 0; const cat = [P[0], P[1] + .55, P[2]], clear = t => { const w = over(P, H, s.dir, t); return !blocked(w, cat) && Wave.heightAt(swell.waves, w[0], w[2]).y < w[1] - .5; }; while (th > -.6 && !clear(th + .12)) th -= .12; // never with the wave in the way
+        cam.ts = ap(cam.ts || 0, th, th < (cam.ts || 0) ? 7 : 2.5, dt); line[0] = s.dir * Math.cos(cam.ts); line[2] = Math.sin(cam.ts); }
+      if (s.mode !== 'wipe') cam.dir = V.norm(V.mix(cam.dir, line, 1 - Math.exp(-dt * (hand ? 6 : wait ? 3 : 1.9)))); let d = cam.dir; cam.tube = ap(cam.tube, s.barrel, 3, dt); const c = opt.cam;
       if (s.free && c !== 1) { const b = V.rot(s.h, [0, 1, 0], cam.yaw); want = [P[0] - b[0] * 4.6, P[1] + 1.5 + cam.pitch * 4, P[2] - b[2] * 4.6]; look = [P[0] + b[0] * 2.4, P[1] + .45, P[2] + b[2] * 2.4]; k = 3; fov = .98; }
       else if (s.mode === 'swim' && c !== 1) { cam.sw = V.norm(V.mix(cam.sw || s.h, s.h, 1 - Math.exp(-dt * 1.2))); const b = V.rot(cam.sw, [0, 1, 0], cam.yaw + .35), m = V.mix(P, board.O, .4); want = [P[0] - b[0] * 5.2, P[1] + 1.9 + cam.pitch * 5, P[2] - b[2] * 5.2]; look = [m[0], P[1] + .35, m[2]]; k = 2.6; fov = .92; }
       else if (s.roam && c !== 1) { const b = V.rot(s.h, [0, 1, 0], cam.yaw); want = [P[0] - b[0] * 6, P[1] + 2 + cam.pitch * 4, P[2] - b[2] * 6]; look = [P[0] + b[0] * 3, P[1] + .5, P[2] + b[2] * 3]; k = 3.5; fov = .98; }
       else if (wait && c !== 1) { const a = 2.45 + cam.yaw, r = 6.2; want = [P[0] + Math.sin(a) * r * -s.dir, P[1] + 1.55 + cam.pitch * 5, P[2] - Math.cos(a) * r * .9]; look = [P[0] + s.dir * .8, P[1] + .75, P[2] - 3.2]; k = 4; fov = .95; }
       else if (c === 0) { const r = 5.6 + .45 * H; const b = V.rot(V.norm([d[0], 0, d[2] * .55]), [0, 1, 0], cam.yaw); want = [P[0] - b[0] * r, Math.max(P[1], .3 * H) + 1.25 + .22 * H + cam.pitch * 5, P[2] - b[2] * r * .35 + 3.0 + .72 * H]; const tb = cam.tube; look = V.add([P[0], P[1] + .85, P[2] - .5], [d[0], 0, 0], 2.6); fov = .98 + clamp(s.rel - 9, 0, 9) * .014; k = 7;
+        if (hand) { const q = V.rot(V.norm([d[0], 0, d[2]]), [0, 1, 0], cam.yaw); want = over(P, H, Math.sign(d[0]) || 1, Math.asin(clamp(V.norm([d[0], 0, d[2]])[2], -1, 1)), cam.yaw); want[1] += cam.pitch * 5; look = [P[0] + q[0] * 2, P[1] + .7, P[2] + q[2] * 2]; }
         // into the barrel as soon as the lip covers him, or the moment the wave gets between the camera and him
         const near = s.mode === 'stand' && s.w && s.a < 6 && s.a > -5, cat = V.add(P, V.norm(V.add(s.n, [0, 1, 0], .6)), .65), hid = near && blocked(want, cat); cam.tT = s.inTube || hid ? Math.max(0, cam.tT || 0) + dt : Math.min(0, cam.tT || 0) - dt;
         const bx = P[0] - s.dir * Math.min(2.3, .9 * (s.w ? s.w.H : 1) + .5), cv_ = s.w ? Wave.cavity(s.w, bx) : null; let nT = cam.inT || 0; if (cv_) cam.co = [bx - P[0], cv_.y - P[1], cv_.z - P[2], cv_.h, s.w.H]; const cp = cam.co && V.add(P, cam.co), see = cv_ && !blocked(cp, cat); cam.age = (cam.age || 0) + dt;
-        if (!nT && cam.tT > .07) nT = see ? 1 : cam.tT > .3 ? 2 : 0; else if (nT === 1) { cam.noV = see ? 0 : (cam.noV || 0) + dt; if (cam.noV > .45 && cam.age > .8) nT = 2; } if (nT && (cam.tT < -.7 && cam.age > 1.2 || s.mode !== 'stand')) nT = 0; if (nT !== cam.inT) cam.age = 0; if (nT !== cam.inT) cam.noV = 0;
+        if (!nT && cam.tT > .07) nT = see ? 1 : cam.tT > .3 ? 2 : 0; else if (nT === 1) { cam.noV = see ? 0 : (cam.noV || 0) + dt; if (cam.noV > .45 && cam.age > .8) nT = 2; } if (nT && (cam.tT < -.7 && cam.age > 1.2 || s.mode !== 'stand')) nT = 0; if (hand) { if (nT === 2) nT = 0; cam.lift = ap(cam.lift || 0, hid && !nT ? 1 : 0, 3, dt); want[1] += cam.lift * (.8 + .5 * H); } if (nT !== cam.inT) cam.age = 0; if (nT !== cam.inT) cam.noV = 0;
         if (nT !== cam.inT) { cam.inT = nT; cam.init = false; }
         if (cam.inT === 2) { want = [P[0] + s.dir * (4.6 + .5 * H), P[1] + .9 + .12 * H, P[2] + 1.9 + .5 * H]; look = [P[0] - s.dir * .6, P[1] + .75, P[2]]; fov = .85; k = 9; } // from the shoulder, looking back into the barrel
         else if (cam.inT) { want = cp; look = [P[0] + s.dir * 4, cam.co[3] * .40, cp[2] + cam.co[4] * .22]; fov = 1.2; k = 14; } }
@@ -240,7 +254,7 @@
   // ---------- frame
   let last = 0, acc = 0, ft = 16, slowN = 0, fastN = 0, boot = 0;
   function tick(dt, real) {
-    readInput(); if (keys.ShiftLeft || keys.ShiftRight || keys._slow) slow = ap(slow, .28, 8, real); else slow = ap(slow, 1 - Math.max(.5 * Drift.slow, .55 * Math.min(1, juice.slow * 1.5)), 11, real); if (mode !== 'play') slow = 1; dt *= slow; time += dt;
+    readInput(real); if (keys.ShiftLeft || keys.ShiftRight || keys._slow) slow = ap(slow, .28, 8, real); else slow = ap(slow, 1 - Math.max(.5 * Drift.slow, .55 * Math.min(1, juice.slow * 1.5)), 11, real); if (mode !== 'play') slow = 1; dt *= slow; time += dt;
     const h0 = [...surfer.h], sub = Math.max(1, Math.ceil(dt / (1 / 120))); if (mode === 'play') { const pop = inp.pop; for (let i = 0; i < sub; i++) { inp.pop = pop && i === 0; if (api.bot) api.bot(surfer, inp, swell); const hh = [...surfer.h]; surfer.step(dt / sub, inp); swell.near = surfer.caught ? null : surfer.wave; swell.step(dt / sub); judge(dt / sub, hh); if (i === 0) drift(dt); if (surfer.events.includes('land')) { R.burst = Math.min(.8, surfer.air * .4); Sound.splash(.35); } flow(); } }
     else swell.step(dt); if (Drift.eden) Eden.update(dt, mode === 'menu' && !ride); else War.update(dt, cam.p || [0, 2, -100], mode === 'menu' && !ride); pose(dt); camera(dt, real); hud(real);
     if (surfer.mode === 'wipe' && mode === 'play') { const t = surfer.wipe.t; white = Math.max(white * Math.exp(-real * 2.4), t < .5 && opt.cam !== 1 ? .0 : 0); drops = Math.max(drops, t < .3 && opt.cam === 0 ? .9 : 0); } drops = Math.max(0, drops - real * .30); R.burst = Math.max(0, R.burst - dt * 5);
