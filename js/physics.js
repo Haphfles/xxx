@@ -149,7 +149,7 @@ this.catchT += dt; const zt = V.norm(F.Tz), want = sw.c * V.len(F.Tz) * (1 + cla
       } else this.mom = 1;
       this.sink += (clamp((4.6 - sp) / 3.4, 0, 1) * (this.caught && this.w ? .10 : .34) - this.sink) * Math.min(1, dt * (sp > 4 ? 5 : 1.5)); w = V.mul(w, 1 - Math.min(.5, this.sink * (this.caught ? 1.6 : 1.6 + 16 * (1 - this.mom)) * dt));
       // going straight: point her at the beach, or lean on the front foot, and the board runs out ahead of the wave
-      if (inp.weight < .2) this.wFresh = true; if (h[2] < .62) this.straight = 0; else if (this.popT > 1 && (Math.abs(this.lean) > .4 && h[2] > .8 || this.wFresh && inp.weight > .5 && h[2] > .7)) this.straight = 1;
+      if (inp.weight < .2) this.wFresh = true; if (h[2] < .62) this.straight = 0; else if (this.popT > 1 && (Math.abs(this.lean) > .4 && h[2] > .8 || this.wFresh && !inp.line && inp.weight > .5 && h[2] > .7)) this.straight = 1;
       this.str = (this.str || 0) + (this.straight - (this.str || 0)) * Math.min(1, dt * 5); const str = this.str;
       if (str > .05 && L && this.w && this.a > -2.2 && F.o.q < 2.6 && V.dot(w, h) < sw.c * 1.5) w = V.add(w, h, str * (3.2 + 1.2 * sw.H) * dt); // the drop turns into speed
       const back = Math.max(0, -this.weight), front = Math.max(0, this.weight), up = clamp(this.popT / .7, 0, 1);
@@ -163,7 +163,7 @@ this.catchT += dt; const zt = V.norm(F.Tz), want = sw.c * V.len(F.Tz) * (1 + cla
         if (Math.abs(h[0]) > .3) this.dir = Math.sign(h[0]);
         const lz = V.len(F.Tz), tgtY = lerp(.34, .5, Wave.ss(.2, 1.3, this.a)) - .06 * this.crouch - .28 * front, zd = clamp(sw.c + (this.Y - tgtY) * 9 + front * 1.2 - back * .8, sw.c * .45, sw.c * 1.6), comp = Math.min(zd * lz, sp * .93);
         const tgt = V.norm(V.add(V.mul(V.norm(F.Tx), this.dir * Math.sqrt(Math.max(.01, sp * sp - comp * comp))), V.norm(F.Tz), comp));
-        const hands = Math.max(0, 1 - Math.abs(inp.lean) * 1.6), er = Math.atan2(V.dot(V.cross(h, tgt), n), V.dot(h, tgt)); yaw += clamp(er * 2.6, -1.9, 1.9) * hands * up * (1 - str) * (this.caught ? 1 : 0);
+        const hands = inp.aim ? 0 : Math.max(0, 1 - Math.abs(inp.lean) * 1.6), er = Math.atan2(V.dot(V.cross(h, tgt), n), V.dot(h, tgt)); yaw += clamp(er * 2.6, -1.9, 1.9) * hands * up * (1 - str) * (this.caught ? 1 : 0);
       }
       h = V.rot(h, n, yaw * dt); this.turn += (yaw - this.turn) * dt * 8;
       if (this.popT < 1 && L && F.o.q > -1.3) { const zt = V.norm(F.Tz), want = sw.c * V.len(F.Tz) * (1 + clamp((this.Y - .4) * 1.2, -.1, .6)) - V.dot(w, zt); w = V.add(w, zt, clamp(want, 0, 3) * 6 * this.mom * dt); } // momentum from the drop
@@ -187,6 +187,7 @@ this.catchT += dt; const zt = V.norm(F.Tz), want = sw.c * V.len(F.Tz) * (1 + cla
       this.prevC = inp.crouch && this.popT > .6;
       // whitewater: shoves you shoreward and shakes the board
       const onFoam = L && this.a < -.7 && F.o.q > -.6 && F.o.q < 1.2 && n[1] > 0; this.foam += ((onFoam ? 1 : 0) - this.foam) * dt * 5;
+      const lost = L && this.a < -1 && this.caught && [.35, .7, 1.05].some(y => Wave.under(W, F.P[0], F.P[1] + y, F.P[2])); this.lostT = Math.max(0, (this.lostT || 0) + (lost ? dt : -.4 * dt)); if (lost) { w[2] += Math.max(0, sw.c * 1.8 - v[2]) * 6 * dt; if (this.lostT > .8) { this.lostT = 0; this.crash('lost it in the whitewater', v); } } // swallowed by the wall of foam: it spits him out in front, or it takes him
       if (onFoam) { w[2] += (sw.c * 1.02 - v[2]) * 2.2 * dt; this.wob += dt * (.35 + .35 * Math.abs(this.lean)); } else this.wob = Math.max(0, this.wob - dt * .5);
       // tube
       const lip = L ? LIP_Z(L.v) : [0, 0], cov = L && this.hl > .45 && this.a < .7 && this.a > -4 && this.Zq < lip[0] - .02 && this.Zq > -.4 && this.Y < .72 && F.o.q > -.35;
