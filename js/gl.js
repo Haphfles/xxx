@@ -5,12 +5,12 @@ const GLX = {
     gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This game needs WebGL 2, which this browser does not provide.');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('This game needs floating-point render targets, which this graphics driver does not provide.');
-    if (!gl.getExtension('OES_texture_float_linear')) throw new Error('This game needs floating-point texture filtering, which this graphics driver does not provide.');
+    this.smooth = !!gl.getExtension('OES_texture_float_linear'); // many iPhones cannot smooth 32-bit textures; the one that needs it (the wave table) is then smoothed in the shader
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic'); this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
   },
   prog(name, vs, fs, defs = '') {
     const mk = (type, src) => {
-      const s = gl.createShader(type), full = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp sampler2DArray;precision highp sampler2DShadow;\n' + defs + src;
+      const s = gl.createShader(type), full = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp sampler2DArray;precision highp sampler2DShadow;\n' + (this.smooth ? '' : '#define NO_SMOOTH\n') + defs + src;
       gl.shaderSource(s, full); gl.compileShader(s); return [s, full];
     };
     const p = gl.createProgram(), [v, vsrc] = mk(gl.VERTEX_SHADER, vs), [f, fsrc] = mk(gl.FRAGMENT_SHADER, fs);
@@ -51,7 +51,7 @@ const GLX = {
     const lv = o.mip ? Math.floor(Math.log2(Math.max(w, h))) + 1 : 1;
     if (target === gl.TEXTURE_2D) gl.texStorage2D(target, lv, F[0], w, h); else gl.texStorage3D(target, lv, F[0], w, h, o.d3 || o.layers);
     if (o.data) target === gl.TEXTURE_2D ? gl.texSubImage2D(target, 0, 0, 0, w, h, F[1], F[2], o.data) : gl.texSubImage3D(target, 0, 0, 0, 0, w, h, o.d3 || o.layers, F[1], F[2], o.data);
-    const fil = o.nearest ? gl.NEAREST : gl.LINEAR; gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, fil); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, o.mip ? gl.LINEAR_MIPMAP_LINEAR : fil);
+    const fil = o.nearest || fmt === 'rgba32f' && !this.smooth ? gl.NEAREST : gl.LINEAR; gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, fil); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, o.mip ? gl.LINEAR_MIPMAP_LINEAR : fil);
     const wr = o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(target, gl.TEXTURE_WRAP_S, wr); gl.texParameteri(target, gl.TEXTURE_WRAP_T, o.clampT ? gl.CLAMP_TO_EDGE : wr); if (o.d3) gl.texParameteri(target, gl.TEXTURE_WRAP_R, wr);
     if (o.aniso && this.aniso) gl.texParameterf(target, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, o.aniso);
     if (o.compare) { gl.texParameteri(target, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(target, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); }

@@ -14,7 +14,12 @@ struct WL{float A,a,v,h,hl,H;};
 WL wLocal(int i,float x){vec4 w=uW0[i],q=uW1[i];WL o;float dx=x-w.z;float R=mix(q.x,q.y,ss(-15.,15.,dx));o.A=sqrt(dx*dx+16.)-4.-R;o.H=w.y;o.a=o.A/w.y;
  o.h=w.y*q.z*(1.-.5*ss(6.,34.,o.a))*(1.+.06*sin(x*.05+q.w));o.hl=clamp(w.w+.3*sin(x*.031+q.w*3.),0.,1.);
  o.v=(asinh(clamp(o.a,-28.,12.)*.5)+${f1(Wave.A_LO)})/${f1(Wave.A_LO + Wave.A_HI)};return o;}
+#ifdef NO_SMOOTH
+vec4 wT1(vec2 u,int l){vec2 q=clamp(u,0.,1.)*255.,f=fract(q);ivec2 i=ivec2(q),j=min(i+1,ivec2(255));return mix(mix(texelFetch(uWT,ivec3(i,l),0),texelFetch(uWT,ivec3(j.x,i.y,l),0),f.x),mix(texelFetch(uWT,ivec3(i.x,j.y,l),0),texelFetch(uWT,ivec3(j,l),0),f.x),f.y);}
+vec4 wTab(float s,WL w){return mix(wT1(vec2(s,w.v),1),wT1(vec2(s,w.v),0),w.hl);}
+#else
 vec4 wTab(float s,WL w){vec2 u=(vec2(s,w.v)*255.+.5)/256.;return mix(textureLod(uWT,vec3(u,1.),0.),textureLod(uWT,vec3(u,0.),0.),w.hl);}
+#endif
 `;
 const FS_SPEC = `in vec2 vUv;layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;uniform sampler2D uH0,uH1,uH2;uniform float uTime;uniform vec3 uLs;
 vec2 im(vec2 a){return vec2(-a.y,a.x);}
